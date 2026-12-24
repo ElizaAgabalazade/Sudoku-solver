@@ -17,9 +17,6 @@
 <link rel="stylesheet" href="style.css" />
 <style>
 /* Cage total pəncərəsində mümkün kombinasiyalar */
-.combo-box { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; max-height: 140px; overflow-y: auto; }
-.combo-chip { padding: 4px 9px; border-radius: 999px; border: 1px solid #b8893b; font-size: .9rem; font-weight: 600; background: rgba(184, 137, 59, .12); }
-.combo-note { font-size: .85rem; opacity: .7; }
 .total-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 6px; margin: 0 0 12px; max-height: 170px; overflow-y: auto; }
 .total-chip { padding: 8px 0; border-radius: 8px; border: 1px solid #b8893b; background: rgba(184, 137, 59, .08); font: inherit; font-weight: 600; cursor: pointer; color: inherit; }
 .total-chip:hover { background: rgba(184, 137, 59, .22); }
@@ -141,16 +138,9 @@
       <h2 class="modal-title" id="modalTitle">Cage total</h2>
       <p class="modal-info" id="modalInfo"></p>
       <div id="totalGrid" class="total-grid" role="group" aria-label="Possible totals"></div>
-      <div id="comboBox" class="combo-box"></div>
-      <div class="total-row">
-        <button id="totalMinus" type="button" class="step-btn secondary" aria-label="Decrease total">&minus;</button>
-        <input id="cageTotal" type="number" inputmode="numeric" enterkeyhint="done" min="1" max="45" placeholder="15" aria-label="Cage total" />
-        <button id="totalPlus" type="button" class="step-btn secondary" aria-label="Increase total">+</button>
-      </div>
       <p class="modal-error" id="modalError" role="alert"></p>
       <div class="modal-actions">
         <button id="cancelCageBtn" type="button" class="secondary">Cancel</button>
-        <button id="saveCageBtn" type="button">Save cage</button>
       </div>
     </div>
   </div>
@@ -179,7 +169,7 @@ let hlCage = -1;           // cage list-də klikləndikdə lövhədə işıqlana
 
 const $ = (id) => document.getElementById(id);
 const boardEl = $('board'), stageEl = $('stage'), statusEl = $('status'), cageListEl = $('cageList');
-const cageTotalInput = $('cageTotal'), cageModalEl = $('cageModal'), modalErrorEl = $('modalError'), modalInfoEl = $('modalInfo');
+const cageModalEl = $('cageModal'), modalErrorEl = $('modalError'), modalInfoEl = $('modalInfo');
 const timeEl = $('thinkTime'), thinkingEl = $('thinking'), thinkTitleEl = $('thinkTitle'), boardWrapEl = $('boardWrap');
 const apiKeyInput = $('apiKey'), imageFileInput = $('imageFile'), imageBtn = $('imageBtn');
 let timerId = null, flickerId = null;
@@ -736,7 +726,6 @@ const endDrag = () => {
 window.addEventListener('pointerup', endDrag);
 window.addEventListener('pointercancel', endDrag);
 
-/* Seçilmiş xana sayına və yazılmış cəmə görə mümkün rəqəm kombinasiyalarını göstərir */
 /* Xana sayına görə mümkün bütün cəmləri düymə kimi göstərir; klikləyəndə cəm seçilir */
 function renderTotalGrid(n, current) {
   const grid = $('totalGrid');
@@ -748,24 +737,9 @@ function renderTotalGrid(n, current) {
     b.type = 'button';
     b.className = 'total-chip' + (t === current ? ' on' : '');
     b.textContent = t;
-    b.addEventListener('click', () => {
-      cageTotalInput.value = t;
-      modalErrorEl.textContent = '';
-      updateCombos();
-    });
+    b.addEventListener('click', () => saveCage(t));
     grid.appendChild(b);
   }
-}
-
-function updateCombos() {
-  const box = $('comboBox');
-  const editing = editingCageIndex >= 0 && st.cages[editingCageIndex];
-  const n = editing ? st.cages[editingCageIndex].cells.length : selectedCells.length;
-  const raw = cageTotalInput.value.trim();
-  const total = Number(raw);
-  box.innerHTML = '';
-  renderTotalGrid(n, raw === '' ? 0 : total);
-  /* Kombinasiyalar göstərilmir, yalnız mümkün cəmlər düymə kimi çıxır */
 }
 
 function openCageModal(editIndex = -1) {
@@ -779,13 +753,10 @@ function openCageModal(editIndex = -1) {
     ? `${n} cells selected. A cage can have at most 9.`
     : `${n} cell${n > 1 ? 's' : ''}${editing ? ' in this cage' : ' selected'}. Possible total: ${min}-${max}.`;
   modalErrorEl.textContent = '';
-  cageTotalInput.min = min || 1;
-  cageTotalInput.max = max || 45;
-  cageTotalInput.value = editing ? st.cages[editIndex].total : '';
-  updateCombos();
+  renderTotalGrid(n, editing ? st.cages[editIndex].total : 0);
   cageModalEl.hidden = false;
-  cageTotalInput.focus();
-  cageTotalInput.select();
+  const current = $('totalGrid').querySelector('.on');
+  if (current) current.focus();
 }
 function closeCageModal() {
   cageModalEl.hidden = true;
@@ -844,12 +815,10 @@ function undoLastCage() {
   setStatus(`Last cage removed (total ${removed.total}).`, 'success');
 }
 
-function saveCurrentCage() {
-  const raw = cageTotalInput.value.trim();
-  const total = Number(raw);
+function saveCage(total) {
   if (editingCageIndex >= 0 && st.cages[editingCageIndex]) {
     const cage = st.cages[editingCageIndex];
-    const problem = raw === '' ? 'Enter a total.' : validateCage(cage.cells, total);
+    const problem = validateCage(cage.cells, total);
     if (problem) { modalErrorEl.textContent = problem; return; }
     dropSolution();
     cage.total = total;
@@ -860,7 +829,7 @@ function saveCurrentCage() {
     return;
   }
   if (!selectedCells.length) { setStatus('Select some cells first.', 'error'); return; }
-  const problem = raw === '' ? 'Enter a total.' : validateCage(selectedCells, total);
+  const problem = validateCage(selectedCells, total);
   if (problem) { modalErrorEl.textContent = problem; return; }
   if (selectedCells.some(([r, c]) => cageOf(r, c))) { modalErrorEl.textContent = 'Some selected cells already belong to a cage.'; return; }
   dropSolution();
@@ -1898,15 +1867,12 @@ $('mistakesChk').addEventListener('change', (e) => { showMistakes = e.target.che
 $('clearBtn').addEventListener('click', clearEntries);
 $('resetBtn').addEventListener('click', resetAll);
 $('undoCageBtn').addEventListener('click', undoLastCage);
-$('saveCageBtn').addEventListener('click', saveCurrentCage);
 $('cancelCageBtn').addEventListener('click', closeCageModal);
-cageTotalInput.addEventListener('input', () => { modalErrorEl.textContent = ''; updateCombos(); });
 cageModalEl.addEventListener('pointerdown', (e) => { if (e.target === cageModalEl) closeCageModal(); });
 
 document.addEventListener('keydown', (event) => {
   if (!cageModalEl.hidden) {
     if (event.key === 'Escape') closeCageModal();
-    else if (event.key === 'Enter' && !event.repeat && event.target.id !== 'cancelCageBtn') { event.preventDefault(); saveCurrentCage(); }
     return;
   }
   if (event.target.closest && event.target.closest('input, textarea, select')) return;
@@ -1934,35 +1900,6 @@ document.addEventListener('keydown', (event) => {
   if (event.key === 'Backspace' || event.key === 'Delete' || event.key === '0') { event.preventDefault(); eraseCell(); return; }
   if (event.key.toLowerCase() === 'n' || event.key.toLowerCase() === 'p') { pencil = !pencil; updateChrome(); }
 });
-
-/* ---------- cage total stepper (− / +, basıb saxlayanda təkrarlanır) ---------- */
-function stepTotal(delta) {
-  const min = Number(cageTotalInput.min) || 1;
-  const max = Number(cageTotalInput.max) || 45;
-  const raw = cageTotalInput.value.trim();
-  let v;
-  if (raw === '' || !Number.isFinite(Number(raw))) v = delta > 0 ? min : max;
-  else v = Math.min(max, Math.max(min, Math.round(Number(raw)) + delta));
-  cageTotalInput.value = v;
-  modalErrorEl.textContent = '';
-  updateCombos();
-}
-function bindStepper(btn, delta) {
-  let delayId = null, repeatId = null;
-  const stop = () => { clearTimeout(delayId); clearInterval(repeatId); delayId = repeatId = null; };
-  btn.addEventListener('pointerdown', (e) => {
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
-    e.preventDefault();
-    stepTotal(delta);
-    stop();
-    delayId = setTimeout(() => { repeatId = setInterval(() => stepTotal(delta), 80); }, 380);
-  });
-  ['pointerup', 'pointerleave', 'pointercancel'].forEach((n) => btn.addEventListener(n, stop));
-  btn.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); stepTotal(delta); } });
-}
-bindStepper($('totalMinus'), -1);
-bindStepper($('totalPlus'), 1);
-cageTotalInput.addEventListener('focus', () => cageTotalInput.select());
 
 /* ---------- start ---------- */
 load();
